@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 )
 
-// Options configures Load.
 type Options struct {
 	Explicit  []string
 	Dir       string
@@ -14,8 +13,7 @@ type Options struct {
 	Logger    *slog.Logger
 }
 
-// Loaded pairs a provider with the capabilities it owns after dedupe
-// (first provider to claim a capability wins).
+// Loaded is a provider and the capabilities it won (first claimant wins).
 type Loaded struct {
 	Provider *Provider
 	Caps     uint64
@@ -72,6 +70,7 @@ func Load(opts Options) ([]*Loaded, error) {
 		}
 		if caps == 0 {
 			logger.Info("provider owns no capabilities, skipping", "provider", p.Name())
+			p.Destroy()
 			p.Close()
 			continue
 		}

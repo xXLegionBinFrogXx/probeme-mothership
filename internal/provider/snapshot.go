@@ -43,8 +43,7 @@ var capNames = []capName{
 	{CapGPU, "gpu"},
 }
 
-// Snapshot is the Go-owned copy of struct pme_snapshot: units are the
-// library's (jiffies, bytes, m°C, mW); conversions happen in internal/metrics.
+// Snapshot copies struct pme_snapshot in library units; internal/metrics converts.
 type Snapshot struct {
 	Generation  uint64
 	PublishedAt time.Time
@@ -187,4 +186,10 @@ func CapNamesFor(mask uint64) string {
 		}
 	}
 	return s
+}
+
+func ForEachCap(fn func(bit uint64, name string)) {
+	for _, cn := range capNames {
+		fn(cn.bit, cn.name)
+	}
 }

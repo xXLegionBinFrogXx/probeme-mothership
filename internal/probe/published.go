@@ -3,13 +3,16 @@ package probe
 import (
 	"sync/atomic"
 
+	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/host"
 	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/provider"
 )
 
-// Published hands the latest snapshot to readers: latest wins, readers
-// never block writers.
+// Published: latest snapshot wins; readers never block writers.
 type Published struct {
-	snap atomic.Pointer[provider.Snapshot]
+	snap  atomic.Pointer[provider.Snapshot]
+	host  atomic.Pointer[host.Snapshot]
+	smart atomic.Pointer[host.SmartSnapshot]
+	zpool atomic.Pointer[host.ZpoolSnapshot]
 }
 
 func NewPublished() *Published { return &Published{} }
@@ -18,7 +21,18 @@ func (p *Published) Store(s *provider.Snapshot) { p.snap.Store(s) }
 
 func (p *Published) Load() *provider.Snapshot { return p.snap.Load() }
 
-// Re-exports so downstream packages can reference these via probe.
+func (p *Published) StoreHost(s *host.Snapshot) { p.host.Store(s) }
+
+func (p *Published) Host() *host.Snapshot { return p.host.Load() }
+
+func (p *Published) StoreSmart(s *host.SmartSnapshot) { p.smart.Store(s) }
+
+func (p *Published) Smart() *host.SmartSnapshot { return p.smart.Load() }
+
+func (p *Published) StoreZpool(s *host.ZpoolSnapshot) { p.zpool.Store(s) }
+
+func (p *Published) Zpool() *host.ZpoolSnapshot { return p.zpool.Load() }
+
 type (
 	Snapshot        = provider.Snapshot
 	CPUSnapshot     = provider.CPUSnapshot

@@ -8,8 +8,7 @@ import (
 	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/probe"
 )
 
-// Scrape-compatible with dcgm-exporter (dashboard 12239); never export
-// FB/VRAM fields.
+// Scrape-compatible with dcgm-exporter (dashboard 12239); no FB/VRAM fields.
 var (
 	descGPUTemp = prometheus.NewDesc(
 		"DCGM_FI_DEV_GPU_TEMP", "GPU temperature (in C).",

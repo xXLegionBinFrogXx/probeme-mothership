@@ -43,7 +43,8 @@ for arch in amd64 arm64; do
 		-ldflags "-s -w -X $REPO/internal/buildinfo.Version=$VERSION" \
 		-o "$dir/probeme-mothership" ./cmd/probeme-mothership
 
-	cp README.md packaging/probeme-mothership.service "$dir/"
+	cp -r README.md packaging/probeme-mothership.service packaging/probeme-mothership.service.d \
+		packaging/prometheus "$dir/"
 	tar -czf "release/probeme-mothership-$VERSION-linux-$arch.tar.gz" \
 		-C release "probeme-mothership-$VERSION-linux-$arch"
 	echo "  -> release/probeme-mothership-$VERSION-linux-$arch.tar.gz"

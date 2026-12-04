@@ -22,7 +22,11 @@ type Server struct {
 
 func New(addr string, reg *prometheus.Registry, ready func() bool, logger *slog.Logger) *Server {
 	mux := http.NewServeMux()
-	mux.Handle("/metrics", getOrHeadHandler(promhttp.HandlerFor(reg, promhttp.HandlerOpts{})))
+	// ContinueOnError: one bad series must not 500 the whole scrape.
+	mux.Handle("/metrics", getOrHeadHandler(promhttp.HandlerFor(reg, promhttp.HandlerOpts{
+		ErrorLog:      slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		ErrorHandling: promhttp.ContinueOnError,
+	})))
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		if !getOrHead(w, r) {
 			return

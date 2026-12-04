@@ -1,0 +1,29 @@
+  pool: fast
+ state: ONLINE
+  scan: scrub repaired 0B in 00:42:17 with 0 errors on Sun Jan  7 03:15:00 2024
+config:
+
+	NAME                       STATE     READ WRITE CKSUM
+	fast                       ONLINE       0     0     0
+	  mirror-0                 ONLINE       0     0     0
+	    ata-SSD-MODEL_SERIAL01  ONLINE       0     0     0
+	    ata-SSD-MODEL_SERIAL02  ONLINE       0     0     0
+
+errors: No known data errors
+
+  pool: bulk
+ state: ONLINE
+  scan: scrub repaired 0B in 2 days 03:04:05 with 0 errors on Tue Jan  9 14:20:30 2024
+config:
+
+	NAME                        STATE     READ WRITE CKSUM
+	bulk                        ONLINE       0     0     0
+	  raidz2-0                  ONLINE       0     0     0
+	    ata-HDD-MODEL_SERIAL03  ONLINE       0     0     0
+	    ata-HDD-MODEL_SERIAL04  ONLINE       0     0     0
+	    ata-HDD-MODEL_SERIAL05  ONLINE       0     0     0
+	    ata-HDD-MODEL_SERIAL06  ONLINE       0     0     0
+	    ata-HDD-MODEL_SERIAL07  ONLINE       0     0     0
+	    ata-HDD-MODEL_SERIAL08  ONLINE       0     0     0
+
+errors: No known data errors

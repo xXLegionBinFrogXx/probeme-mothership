@@ -20,6 +20,8 @@ func fixture() *probe.Snapshot {
 	}
 	s.CPU.ClkTck = 100
 	s.CPU.Cores = []probe.CPUCore{
+		// [0] is the kernel aggregate line and must not be exported.
+		{User: 2100, Nice: 500, System: 700, Idle: 900, Iowait: 1100, IRQ: 1300, SoftIRQ: 1500, Steal: 1700},
 		{User: 1000, Nice: 200, System: 300, Idle: 400, Iowait: 500, IRQ: 600, SoftIRQ: 700, Steal: 800},
 		{User: 1100, Nice: 300, System: 400, Idle: 500, Iowait: 600, IRQ: 700, SoftIRQ: 800, Steal: 900},
 	}

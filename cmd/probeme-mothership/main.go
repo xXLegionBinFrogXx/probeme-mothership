@@ -8,8 +8,10 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 
 	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/buildinfo"
 	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/config"
+	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/host"
 	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/metrics"
 	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/probe"
 	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/provider"
@@ -55,7 +58,13 @@ func run() int {
 		logger.Error("provider load failed", "err", err)
 		return 1
 	}
+	// Never Destroy/dlclose a provider while a timed-out collect is still inside it.
+	drained := true
 	defer func() {
+		if !drained {
+			logger.Warn("provider collect still running at shutdown; skipping provider teardown")
+			return
+		}
 		for _, l := range loaded {
 			l.Provider.Destroy()
 			l.Provider.Close()
@@ -67,12 +76,12 @@ func run() int {
 		return 2
 	}
 	if len(loaded) == 0 {
-		logger.Warn("running without providers; only pme_* self metrics will be exported")
+		logger.Warn("running without providers; only host collectors and pme_* self metrics will be exported")
 	}
 
 	pub := probe.NewPublished()
 	self := probe.NewSelfMetrics(pub)
-	ticker, err := probe.NewTicker(loaded, pub, self, cfg.ProbeInterval, cfg.ProbeTimeout, logger)
+	ticker, err := probe.NewTicker(loaded, hostReader(cfg.Host), pub, self, cfg.ProbeInterval, cfg.ProbeTimeout, logger)
 	if err != nil {
 		logger.Error("probe ticker init failed", "err", err)
 		return 1
@@ -80,11 +89,19 @@ func run() int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var workers sync.WaitGroup
 	tickerDone := make(chan struct{})
 	go func() {
 		defer close(tickerDone)
 		ticker.Run(ctx)
 	}()
+	for _, p := range pollers(cfg.Host, pub, self, logger) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			p.Run(ctx)
+		}()
+	}
 
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(self.Collectors()...)
@@ -93,6 +110,8 @@ func run() int {
 		cfg.Filters.FSTypesExclude,
 		cfg.Filters.NetDevicesExclude,
 		cfg.Filters.DiskDevicesExclude,
+		cfg.Filters.HwmonChipExclude,
+		cfg.Filters.HwmonSensorExclude,
 	), self.Dropped))
 
 	srv := server.New(cfg.ListenAddress, reg, pub.Ready, logger)
@@ -100,11 +119,12 @@ func run() int {
 	go func() { srvErr <- srv.ListenAndServe() }()
 	logger.Info("listening", "addr", cfg.ListenAddress)
 
+	code := 0
 	select {
 	case err := <-srvErr:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("http server failed", "err", err)
-			return 1
+			code = 1
 		}
 	case <-ctx.Done():
 	}
@@ -116,8 +136,45 @@ func run() int {
 	}
 	stop()
 	<-tickerDone
+	drained = ticker.Drain(cfg.ProbeTimeout)
+	workers.Wait()
 	logger.Info("stopped")
-	return 0
+	return code
+}
+
+func hostReader(h config.Host) *host.Reader {
+	if !h.CPUInfo && !h.Hwmon && !h.EDAC && !h.ZFS {
+		return nil
+	}
+	return &host.Reader{
+		ProcPath: h.ProcPath,
+		SysPath:  h.SysPath,
+		CPU:      h.CPUInfo,
+		Hwmon:    h.Hwmon,
+		EDAC:     h.EDAC,
+		ZFS:      h.ZFS,
+	}
+}
+
+func pollers(h config.Host, pub *probe.Published, self *probe.SelfMetrics, logger *slog.Logger) []*probe.Poller {
+	var ps []*probe.Poller
+	if h.Smartctl {
+		if path, err := exec.LookPath(h.SmartctlPath); err != nil {
+			logger.Info("smartctl collector disabled", "err", err)
+		} else {
+			s := &host.Smartctl{Path: path, Timeout: h.SmartctlTimeout, Run: host.ExecRunner}
+			ps = append(ps, probe.NewSmartPoller(s, pub, self, h.SmartctlInterval, logger))
+		}
+	}
+	if h.Zpool {
+		if path, err := exec.LookPath(h.ZpoolPath); err != nil {
+			logger.Info("zpool collector disabled", "err", err)
+		} else {
+			z := &host.Zpool{Path: path, Timeout: h.ZpoolTimeout, Run: host.ExecRunner}
+			ps = append(ps, probe.NewZpoolPoller(z, pub, self, h.ZpoolInterval, logger))
+		}
+	}
+	return ps
 }
 
 func newLogger(level string) *slog.Logger {

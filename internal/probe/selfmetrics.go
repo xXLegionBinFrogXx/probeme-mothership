@@ -10,8 +10,7 @@ import (
 	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/provider"
 )
 
-// SelfMetrics owns every pme_* series; metric name strings live here and
-// in internal/metrics only.
+// SelfMetrics owns every pme_* series.
 type SelfMetrics struct {
 	Skipped  prometheus.Counter
 	Timeouts prometheus.Counter
@@ -21,6 +20,7 @@ type SelfMetrics struct {
 
 	buildInfo *prometheus.Desc
 	age       *prometheus.Desc
+	truncated *prometheus.Desc
 	pub       *Published
 	abiMajor  string
 }
@@ -52,6 +52,9 @@ func NewSelfMetrics(pub *Published) *SelfMetrics {
 			[]string{"version", "commit", "goversion", "probeme_abi"}, nil),
 		age: prometheus.NewDesc("pme_probe_age_seconds",
 			"Age of the published snapshot at scrape time.", nil, nil),
+		truncated: prometheus.NewDesc("pme_snapshot_truncated",
+			"1 when a section hit its libprobeme array cap (e.g. >255 CPUs, >64 disks or mounts) and entries were lost.",
+			[]string{"section"}, nil),
 		pub:      pub,
 		abiMajor: strconv.Itoa(provider.ABIMajor),
 	}
@@ -64,12 +67,25 @@ func (m *SelfMetrics) Collectors() []prometheus.Collector {
 func (m *SelfMetrics) Describe(ch chan<- *prometheus.Desc) {
 	ch <- m.buildInfo
 	ch <- m.age
+	ch <- m.truncated
 }
 
 func (m *SelfMetrics) Collect(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(m.buildInfo, prometheus.GaugeValue, 1,
 		buildinfo.Version, buildinfo.Commit, buildinfo.GoVersion(), m.abiMajor)
-	if s := m.pub.Load(); s != nil {
-		ch <- prometheus.MustNewConstMetric(m.age, prometheus.GaugeValue, time.Since(s.PublishedAt).Seconds())
+	s := m.pub.Load()
+	if s == nil {
+		return
 	}
+	ch <- prometheus.MustNewConstMetric(m.age, prometheus.GaugeValue, time.Since(s.PublishedAt).Seconds())
+	provider.ForEachCap(func(bit uint64, name string) {
+		if s.Valid&bit == 0 {
+			return
+		}
+		v := 0.0
+		if s.Truncated&bit != 0 {
+			v = 1
+		}
+		ch <- prometheus.MustNewConstMetric(m.truncated, prometheus.GaugeValue, v, name)
+	})
 }

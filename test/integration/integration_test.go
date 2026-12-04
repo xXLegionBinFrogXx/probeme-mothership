@@ -1,7 +1,6 @@
 //go:build integration
 
-// Boots the built binary with the fake provider and asserts /metrics,
-// /health and /-/ready. Run via `make integration`.
+// Boots the built binary with the fake provider; run via `make integration`.
 package integration
 
 import (
@@ -105,15 +104,17 @@ func TestBinaryWithFakeProvider(t *testing.T) {
 		"pme_build_info{",
 		"pme_probe_age_seconds ",
 		"pme_provider_duration_seconds{provider=\"fake\"}",
+		"pme_provider_duration_seconds{provider=\"host\"}",
+		"pme_snapshot_truncated{section=\"cpu\"} 0",
+		"node_cpu_info{",
 	} {
 		require.Contains(t, metricsText, want, "missing series in /metrics")
 	}
+	require.NotContains(t, metricsText, "node_cpu_seconds_total{cpu=\"4\"", "fake has 4 CPUs + aggregate row")
 
 	require.NotContains(t, metricsText, "mountpoint=\"/proc\"")
 
-	// promtool validates the exposition when available. Exit code 3 means
-	// lint warnings only (node_exporter-style camelCase names trip the same
-	// linter), which is acceptable — compatibility wins over style.
+	// promtool exit 3 = lint warnings only (node_exporter camelCase names).
 	if promtool, lookErr := exec.LookPath("promtool"); lookErr == nil {
 		cmd := exec.Command(promtool, "check", "metrics")
 		cmd.Stdin = strings.NewReader(metricsText)

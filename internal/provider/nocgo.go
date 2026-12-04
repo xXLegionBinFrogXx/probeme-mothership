@@ -1,7 +1,6 @@
 //go:build !cgo
 
-// Stubs so downstream packages type-check with CGO_ENABLED=0; the go tool
-// excludes the cgo files in that mode.
+// Stubs so downstream packages type-check with CGO_ENABLED=0.
 package provider
 
 import (

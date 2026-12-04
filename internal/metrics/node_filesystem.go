@@ -32,6 +32,8 @@ func (c *Collector) collectFilesystem(ch chan<- prometheus.Metric, s *probe.Snap
 		return
 	}
 	cap := newFamilyCap("node_filesystem", c.dropped)
+	// Bind mounts repeat; a duplicate series would fail the scrape.
+	seen := make(map[[3]string]bool, len(s.Filesystem.Mounts))
 	for _, m := range s.Filesystem.Mounts {
 		if m.Flags&probe.MountSkipped != 0 {
 			continue
@@ -39,10 +41,15 @@ func (c *Collector) collectFilesystem(ch chan<- prometheus.Metric, s *probe.Snap
 		if c.filters.MountExcluded(m.Mountpoint) || c.filters.FSTypeExcluded(m.FSType) {
 			continue
 		}
+		key := [3]string{m.Device, m.Mountpoint, m.FSType}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		if !cap.allow() {
 			return
 		}
-		labels := []string{m.Device, m.Mountpoint, m.FSType}
+		labels := key[:]
 		gauge(ch, descFSSize, float64(m.SizeBytes), labels...)
 		gauge(ch, descFSFree, float64(m.FreeBytes), labels...)
 		gauge(ch, descFSAvail, float64(m.AvailBytes), labels...)

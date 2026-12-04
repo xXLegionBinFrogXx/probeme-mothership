@@ -81,10 +81,11 @@ func TestCollectAllSectionsRoundTrip(t *testing.T) {
 	require.True(t, s.Has(CapGPU))
 
 	require.Equal(t, uint32(100), s.CPU.ClkTck)
-	require.Len(t, s.CPU.Cores, 4)
-	require.Equal(t, uint64(1000), s.CPU.Cores[0].User)
-	require.Equal(t, uint64(1100), s.CPU.Cores[3].Steal)
-	require.Equal(t, uint64(800), s.CPU.Cores[1].SoftIRQ)
+	require.Len(t, s.CPU.Cores, 5, "aggregate row + 4 CPUs")
+	require.Equal(t, uint64(4600), s.CPU.Cores[0].User, "aggregate = sum of CPUs")
+	require.Equal(t, uint64(1000), s.CPU.Cores[1].User)
+	require.Equal(t, uint64(1100), s.CPU.Cores[4].Steal)
+	require.Equal(t, uint64(800), s.CPU.Cores[2].SoftIRQ)
 
 	require.Equal(t, uint64(34359738368), s.Memory.Total)
 	require.Equal(t, uint64(21474836480), s.Memory.Available)
@@ -180,8 +181,7 @@ func TestLoadExplicitAndDedupe(t *testing.T) {
 		l.Provider.Close()
 	}
 
-	// Same path twice in one Load: the first provider claims every
-	// capability, the duplicate is masked to zero and skipped.
+	// Same path twice: the duplicate's capabilities are all claimed, so it is skipped.
 	loaded, err = Load(Options{Explicit: []string{so, so}, Logger: testLogger(t)})
 	require.NoError(t, err)
 	require.Len(t, loaded, 1)

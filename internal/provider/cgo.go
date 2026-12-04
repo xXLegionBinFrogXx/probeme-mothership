@@ -1,10 +1,10 @@
-// Package provider is the only package in the repo that imports "C";
-// all C code lives in this single file because each cgo file only sees
-// its own preamble.
+// Package provider is the only package importing "C"; all cgo lives in this file.
 package provider
 
 /*
 #cgo pkg-config: probeme
+// dlopen/dlsym live in libdl before glibc 2.34 (RHEL 8, Ubuntu 20.04).
+#cgo LDFLAGS: -ldl
 #include <stdlib.h>
 #include <string.h>
 #include "probeme.h"
@@ -137,8 +137,7 @@ func NewCBuffer() (*CBuffer, error) {
 	return &CBuffer{c: c}, nil
 }
 
-// Reset zeroes the buffer before a collect pass, then stamps the snapshot
-// header: providers validate size before writing (libprobeme provider.c).
+// Reset zeroes the buffer and stamps size/abi_version, which providers validate.
 func (b *CBuffer) Reset() {
 	C.memset(unsafe.Pointer(b.c), 0, C.size_t(unsafe.Sizeof(*b.c)))
 	b.c.size = C.uint32_t(unsafe.Sizeof(*b.c))

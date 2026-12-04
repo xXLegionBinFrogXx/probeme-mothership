@@ -4,9 +4,12 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// MaxSeriesPerFamily caps entries per family; excess bumps
-// pme_series_dropped_total{family}.
-const MaxSeriesPerFamily = 256
+const (
+	// per-family entry cap; drops bump pme_series_dropped_total{family}
+	MaxSeriesPerFamily = 256
+	// hardware-bounded families (CPUs, sensors, drives) outgrow 256 on big servers
+	maxHardwareEntries = 8192
+)
 
 type familyCap struct {
 	family    string
@@ -16,6 +19,10 @@ type familyCap struct {
 
 func newFamilyCap(family string, dropped *prometheus.CounterVec) *familyCap {
 	return &familyCap{family: family, remaining: MaxSeriesPerFamily, dropped: dropped}
+}
+
+func newHardwareCap(family string, dropped *prometheus.CounterVec) *familyCap {
+	return &familyCap{family: family, remaining: maxHardwareEntries, dropped: dropped}
 }
 
 func (c *familyCap) allow() bool {

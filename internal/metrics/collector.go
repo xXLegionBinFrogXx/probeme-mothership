@@ -16,63 +16,73 @@ func NewCollector(pub *probe.Published, filters Filters, dropped *prometheus.Cou
 	return &Collector{pub: pub, filters: filters, dropped: dropped}
 }
 
+var providerDescs = []*prometheus.Desc{
+	descCPUSeconds,
+	descMemTotal, descMemFree, descMemAvailable, descMemBuffers, descMemCached,
+	descMemSwapTotal, descMemSwapFree,
+	descLoad1, descLoad5, descLoad15, descBootTime,
+	descFSSize, descFSFree, descFSAvail, descFSFiles, descFSFilesFree, descFSReadonly,
+	descDiskReadsCompleted, descDiskReadBytes, descDiskReadTime,
+	descDiskWritesCompleted, descDiskWrittenBytes, descDiskWriteTime,
+	descDiskIONow, descDiskIOTime,
+	descNetRxBytes, descNetRxPackets, descNetRxErrs, descNetRxDrop,
+	descNetTxBytes, descNetTxPackets, descNetTxErrs, descNetTxDrop,
+	descThermalZoneTemp,
+	descGPUTemp, descGPUPower, descGPUSMClock, descGPUUtil, descGPUPstate,
+}
+
+var hostDescs = []*prometheus.Desc{
+	descCPUInfo, descCPUScalingHz, descCPUScalingMinHz, descCPUScalingMaxHz,
+	descCPUMinHz, descCPUMaxHz, descCPUCoreThrottles, descCPUPackageThrottles,
+	descHwmonChipNames, descHwmonSensorLabel,
+	descHwmonTemp, descHwmonTempMax, descHwmonTempCrit, descHwmonTempAlrm, descHwmonTempCrAl,
+	descHwmonFan, descHwmonFanMin, descHwmonFanAlrm, descHwmonFanFault,
+	descHwmonIn, descHwmonInMin, descHwmonInMax, descHwmonInAlrm,
+	descHwmonPower, descHwmonPowerAvg,
+	descEDACCE, descEDACUE, descEDACCSRowCE, descEDACCSRowUE,
+	descZpoolState,
+	descSmartDevice, descSmartExit, descSmartStatus, descSmartTemp, descSmartPowerOn,
+	descSmartPowerCycles, descSmartRotation, descSmartCapacity, descSmartErrorLog,
+	descSmartGrownDefects, descSmartAttribute,
+	descNVMePercentUsed, descNVMeSpare, descNVMeSpareThreshold, descNVMeCritical,
+	descNVMeMediaErrors, descNVMeErrLog, descNVMeUnsafeShutdowns, descNVMeBytesRead, descNVMeBytesWritten,
+	descPoolHealth, descPoolSize, descPoolAllocated, descPoolFree, descPoolFreeing, descPoolLeaked,
+	descPoolFrag, descPoolCapacity, descPoolDedup, descPoolReadonly,
+	descVdevHealth, descVdevErrors, descPoolDataErrors, descPoolScanActive, descPoolScanErrors, descPoolScanEnd,
+}
+
 func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
-	ch <- descCPUSeconds
-	ch <- descMemTotal
-	ch <- descMemFree
-	ch <- descMemAvailable
-	ch <- descMemBuffers
-	ch <- descMemCached
-	ch <- descMemSwapTotal
-	ch <- descMemSwapFree
-	ch <- descLoad1
-	ch <- descLoad5
-	ch <- descLoad15
-	ch <- descBootTime
-	ch <- descFSSize
-	ch <- descFSFree
-	ch <- descFSAvail
-	ch <- descFSFiles
-	ch <- descFSFilesFree
-	ch <- descFSReadonly
-	ch <- descDiskReadsCompleted
-	ch <- descDiskReadBytes
-	ch <- descDiskReadTime
-	ch <- descDiskWritesCompleted
-	ch <- descDiskWrittenBytes
-	ch <- descDiskWriteTime
-	ch <- descDiskIONow
-	ch <- descDiskIOTime
-	ch <- descNetRxBytes
-	ch <- descNetRxPackets
-	ch <- descNetRxErrs
-	ch <- descNetRxDrop
-	ch <- descNetTxBytes
-	ch <- descNetTxPackets
-	ch <- descNetTxErrs
-	ch <- descNetTxDrop
-	ch <- descThermalZoneTemp
-	ch <- descGPUTemp
-	ch <- descGPUPower
-	ch <- descGPUSMClock
-	ch <- descGPUUtil
-	ch <- descGPUPstate
+	for _, d := range providerDescs {
+		ch <- d
+	}
+	for _, d := range hostDescs {
+		ch <- d
+	}
+	for _, n := range arcStats {
+		ch <- arcDescs[n]
+	}
 }
 
 func (c *Collector) Collect(ch chan<- prometheus.Metric) {
-	s := c.pub.Load()
-	if s == nil {
-		return
+	if s := c.pub.Load(); s != nil {
+		c.collectCPU(ch, s)
+		c.collectMemory(ch, s)
+		c.collectLoad(ch, s)
+		c.collectUptime(ch, s)
+		c.collectFilesystem(ch, s)
+		c.collectDisk(ch, s)
+		c.collectNetDev(ch, s)
+		c.collectThermal(ch, s)
+		c.collectGPU(ch, s)
 	}
-	c.collectCPU(ch, s)
-	c.collectMemory(ch, s)
-	c.collectLoad(ch, s)
-	c.collectUptime(ch, s)
-	c.collectFilesystem(ch, s)
-	c.collectDisk(ch, s)
-	c.collectNetDev(ch, s)
-	c.collectThermal(ch, s)
-	c.collectGPU(ch, s)
+	if h := c.pub.Host(); h != nil {
+		c.collectCPUInfo(ch, h.CPU)
+		c.collectHwmon(ch, h.Hwmon)
+		c.collectEDAC(ch, h.EDAC)
+		c.collectZFS(ch, h.ZFS)
+	}
+	c.collectSmart(ch, c.pub.Smart())
+	c.collectZpool(ch, c.pub.Zpool())
 }
 
 func gauge(ch chan<- prometheus.Metric, d *prometheus.Desc, v float64, labels ...string) {

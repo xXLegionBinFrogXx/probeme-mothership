@@ -15,7 +15,7 @@ var descCPUSeconds = prometheus.NewDesc(
 )
 
 func (c *Collector) collectCPU(ch chan<- prometheus.Metric, s *probe.Snapshot) {
-	if !s.Has(probe.CapCPU) {
+	if !s.Has(probe.CapCPU) || len(s.CPU.Cores) == 0 {
 		return
 	}
 	cap := newFamilyCap("node_cpu", c.dropped)
@@ -26,7 +26,8 @@ func (c *Collector) collectCPU(ch chan<- prometheus.Metric, s *probe.Snapshot) {
 		clk = 100
 	}
 
-	for i, core := range s.CPU.Cores {
+	// Cores[0] is the kernel aggregate line; node_exporter numbers per-CPU from 0.
+	for i, core := range s.CPU.Cores[1:] {
 		if !cap.allow() {
 			return
 		}

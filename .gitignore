@@ -1,6 +1,7 @@
 /bin/
 /test/fakeprovider/build/
 /release/
+/stage/
 *.so
 *.a
 *.test

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
+	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/host"
 	"github.com/xXLegionBinFrogXx/probeme-mothership/internal/provider"
 )
 
@@ -40,7 +42,7 @@ func newTestTicker(t *testing.T, loaded []*provider.Loaded, interval, timeout ti
 	t.Helper()
 	pub := NewPublished()
 	self := NewSelfMetrics(pub)
-	tk, err := NewTicker(loaded, pub, self, interval, timeout, testLogger(t))
+	tk, err := NewTicker(loaded, nil, pub, self, interval, timeout, testLogger(t))
 	require.NoError(t, err)
 	return tk, pub, self
 }
@@ -61,6 +63,26 @@ func TestTickerPublishesSnapshot(t *testing.T) {
 	require.Equal(t, uint64(2), pub.Load().Generation)
 }
 
+func TestTickerPublishesHostSnapshot(t *testing.T) {
+	proc := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(proc, "cpuinfo"),
+		[]byte("processor\t: 0\nvendor_id\t: GenuineIntel\n\nprocessor\t: 1\nvendor_id\t: GenuineIntel\n"), 0o600))
+	pub := NewPublished()
+	self := NewSelfMetrics(pub)
+	r := &host.Reader{ProcPath: proc, SysPath: t.TempDir(), CPU: true, Hwmon: true}
+	tk, err := NewTicker(nil, r, pub, self, time.Hour, time.Second, testLogger(t))
+	require.NoError(t, err)
+
+	tk.tickOnce()
+
+	h := pub.Host()
+	require.NotNil(t, h)
+	require.Len(t, h.CPU.CPUs, 2)
+	require.Empty(t, h.Hwmon, "missing /sys/class/hwmon is not an error")
+	require.Equal(t, 0.0, testutil.ToFloat64(self.Errors.WithLabelValues(hostLabel)))
+	require.False(t, pub.Ready(), "readiness tracks providers only")
+}
+
 func TestTickerTimeoutPath(t *testing.T) {
 	t.Setenv("PME_FAKE_SLEEP_MS", "50")
 	l := newFakeProvider(t)
@@ -72,6 +94,8 @@ func TestTickerTimeoutPath(t *testing.T) {
 	require.True(t, tk.inFlight.Load())
 	require.Equal(t, 1.0, testutil.ToFloat64(self.Timeouts))
 	require.Nil(t, pub.Load(), "timed-out tick must not publish")
+	require.False(t, tk.Drain(time.Millisecond), "collect still inside the provider")
+	require.True(t, tk.Drain(2*time.Second), "drain returns once collect_all does")
 
 	require.Eventually(t, func() bool { return !tk.inFlight.Load() }, 2*time.Second, 5*time.Millisecond)
 	require.Eventually(t, func() bool { return runtime.NumGoroutine() <= base+1 }, 2*time.Second, 5*time.Millisecond)
